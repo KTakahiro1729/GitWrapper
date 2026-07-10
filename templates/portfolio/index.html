@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- ここを編集: サイトのタイトル（検索結果やブラウザのタブに表示されます） -->
+  <title>山田 花子 | Portfolio</title>
+  <!-- ここを編集: サイトの説明文（検索結果に表示されます） -->
+  <meta name="description" content="デザイナー 山田花子のポートフォリオサイト。これまでの作品と自己紹介、連絡先を掲載しています。">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- ここを編集: ヘッダー（名前とメニューリンク） -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand">HANAKO YAMADA</a>
+      <nav class="nav">
+        <a href="#about">About</a>
+        <a href="#works">Works</a>
+        <a href="#contact">Contact</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+
+    <!-- ここを編集: メインビジュアル（肩書きとキャッチコピー） -->
+    <section class="hero">
+      <div class="container">
+        <p class="hero-role">Designer / Illustrator</p>
+        <h1 class="hero-title">山田 花子</h1>
+        <p class="hero-text">
+          グラフィックデザインとイラストレーションを中心に活動しています。<br>
+          「伝わるかたち」をていねいに作ることが好きです。
+        </p>
+        <a href="#works" class="btn">作品を見る</a>
+      </div>
+    </section>
+
+    <!-- ここを編集: 自己紹介（経歴・得意なこと） -->
+    <section id="about" class="section">
+      <div class="container">
+        <h2 class="section-title"><span class="section-num">01</span>About</h2>
+        <div class="about-grid">
+          <div class="avatar" aria-hidden="true">HY</div>
+          <div class="about-text">
+            <p>はじめまして、山田花子です。東京を拠点に活動するフリーランスのデザイナーです。デザイン事務所で5年間の勤務を経て、2023年に独立しました。</p>
+            <p>ロゴ・ポスター・Webサイトのビジュアルデザインから、書籍の挿絵まで幅広く手がけています。ヒアリングを大切にし、目的に合った「ちょうどいい」表現を提案します。</p>
+            <!-- ここを編集: スキル・できること -->
+            <ul class="skill-tags">
+              <li>ロゴデザイン</li>
+              <li>ポスター・フライヤー</li>
+              <li>Webデザイン</li>
+              <li>イラストレーション</li>
+              <li>パッケージ</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ここを編集: 作品ギャラリー（作品を増やすときは work-card をコピーして追加）
+         画像を使う場合は、リポジトリに images/ フォルダを作って画像を置き、
+         .work-thumb の中身を <img src="images/ファイル名.jpg" alt="作品の説明"> に差し替えてください -->
+    <section id="works" class="section">
+      <div class="container">
+        <h2 class="section-title"><span class="section-num">02</span>Works</h2>
+        <div class="works-grid">
+
+          <article class="work-card">
+            <div class="work-thumb thumb-a"><span>Logo</span></div>
+            <div class="work-body">
+              <h3>洋菓子店「ルポ」ロゴデザイン</h3>
+              <p>2025年 / ブランディング</p>
+            </div>
+          </article>
+
+          <article class="work-card">
+            <div class="work-thumb thumb-b"><span>Poster</span></div>
+            <div class="work-body">
+              <h3>市民音楽祭 ポスター</h3>
+              <p>2025年 / グラフィック</p>
+            </div>
+          </article>
+
+          <article class="work-card">
+            <div class="work-thumb thumb-c"><span>Web</span></div>
+            <div class="work-body">
+              <h3>建築事務所 コーポレートサイト</h3>
+              <p>2024年 / Webデザイン</p>
+            </div>
+          </article>
+
+          <article class="work-card">
+            <div class="work-thumb thumb-d"><span>Illust</span></div>
+            <div class="work-body">
+              <h3>児童書『そらのさんぽ』挿絵</h3>
+              <p>2024年 / イラストレーション</p>
+            </div>
+          </article>
+
+          <article class="work-card">
+            <div class="work-thumb thumb-e"><span>Package</span></div>
+            <div class="work-body">
+              <h3>クラフトビール パッケージ</h3>
+              <p>2023年 / パッケージ</p>
+            </div>
+          </article>
+
+          <article class="work-card">
+            <div class="work-thumb thumb-f"><span>Logo</span></div>
+            <div class="work-body">
+              <h3>ヨガスタジオ「sora」VI一式</h3>
+              <p>2023年 / ブランディング</p>
+            </div>
+          </article>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ここを編集: 連絡先（メールアドレス・SNSリンク） -->
+    <section id="contact" class="section">
+      <div class="container contact-inner">
+        <h2 class="section-title"><span class="section-num">03</span>Contact</h2>
+        <p class="contact-text">お仕事のご相談・ご依頼は、メールにてお気軽にご連絡ください。</p>
+        <a class="btn" href="mailto:hello@example.com">hello@example.com</a>
+        <ul class="sns-list">
+          <li><a href="https://example.com" target="_blank" rel="noopener">Instagram</a></li>
+          <li><a href="https://example.com" target="_blank" rel="noopener">X (Twitter)</a></li>
+          <li><a href="https://example.com" target="_blank" rel="noopener">Behance</a></li>
+        </ul>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ここを編集: フッター（コピーライトの名前） -->
+  <footer class="site-footer">
+    <div class="container">
+      <p>&copy; 2026 Hanako Yamada</p>
+    </div>
+  </footer>
+
+</body>
+</html>
