@@ -6,7 +6,11 @@
 |---|---|---|
 | 1 | Cloudflare Git接続プロジェクトのAPI自動作成可否 | 最重要（要件§9.2） |
 | 2 | AIコーディングサービスへのプロンプト経由PR作成の再現性 | 高 |
-| 3 | GitHub App の権限設計の確定 | 高 |
+| 3 | GitHub App の権限設計の確定（**user-to-server トークン**での成立確認） | 高 |
+
+> v0.2 での変更: 本サービスはステートレス構成（サーバーDBなし・Webhookなし・installation token 不使用）になった。
+> 検証3は「installation token で何ができるか」ではなく「**user-to-server トークン**で全操作が成立するか」の確認に変更。
+> 検証1のプレビューURL・デプロイ状態の確認も、Webhook受信ではなく**クライアントからの GitHub API ポーリング**を前提とする。
 
 ---
 
@@ -35,7 +39,7 @@
 - ただし **前提として対象GitHubアカウントに公式 Cloudflare GitHub App がインストール済みで、Cloudflareアカウントと紐付いている必要がある**とみられる（この紐付け自体をAPIで行う手段は確認できていない → **要検証**）
 - `source` での作成が公式ドキュメントでどこまで保証されているか、`config` に指定できる項目（`pr_comments_enabled`, `deployments_enabled`, `preview_deployment_setting`, `production_branch` 等）の正確な仕様は **要検証**
 - コミュニティフォーラムでは `source` 指定作成のエラー報告もあり、安定性は **要検証**
-- 最大の障壁: この方式でも **ユーザーのCloudflare APIトークンを預かる必要がある**。これは NFR-1「Cloudflareの認証情報は原則預からない」と衝突するため、仮に技術的に可能でも採用しない判断がありうる（その場合は「手順の簡略化・検証の自動化」に検証の目的を切り替える）
+- 最大の障壁: この方式でも **ユーザーのCloudflare APIトークンを預かる必要がある**。これは NFR-1／§4.5「Cloudflareの認証情報は預からない」と衝突するため、仮に技術的に可能でも採用しない判断がありうる（その場合は「手順の簡略化・検証の自動化」に検証の目的を切り替える）。なお v0.2 はサーバーDBを持たないため、仮に採用する場合もトークンの保存先はクライアント（localStorage）のみとなる
 
 ### 確認すべきドキュメント/エンドポイント
 
@@ -51,7 +55,7 @@
 4. ケースBが成功した場合、以下を確認:
    - main への push で自動デプロイされるか
    - PR 作成でプレビューデプロイ（`*.pages.dev` のプレビューURL）が生成されるか
-   - GitHub 側に `deployment_status` イベント/コミットステータスが届き、プレビューURLをプログラムで取得できるか（本サービスの F-05-2 に必要）
+   - GitHub 側に deployment / deployment status（または PR コメント）が記録され、**GitHub API のポーリング（Webhookなし）** でプレビューURL・デプロイ状態を取得できるか（本サービスの F-05-2 / F-06-1 に必要。[architecture.md](architecture.md) §5）
    - `build_config`（ビルドコマンドなし・出力 `/`）が意図通り反映されるか
 5. 検証コードの概略（Node.js）:
 
@@ -91,8 +95,8 @@
 手動維持の場合の投資先（要件§12「ガイドUXに投資」）:
 
 - 手順書のスクリーンショット化・チェックリスト化
-- 連携完了の自動検知: リポジトリへの `deployment_status` / コミットステータス到着を本サービスのWebhookで検知し、「完了した」自己申告（F-02-2）を補助・検証する
-- 公開URL（`*.pages.dev`）の自動取得も同イベントから行う
+- 連携完了の自動検知: リポジトリへの deployment / deployment status の出現を**クライアントからの GitHub API ポーリング**で検知し、「完了した」自己申告（F-02-2）を補助・検証する（Webhookは使わない）
+- 公開URL（`*.pages.dev`）の自動取得も同じポーリング（最新 production deployment の `environment_url`）から行う
 
 ---
 
@@ -125,31 +129,34 @@ F-04 のプロンプト（PR必須・main直push禁止・静的サイト維持�
 
 ---
 
-## 検証3: GitHub App の権限設計の確定
+## 検証3: GitHub App の権限設計の確定（user-to-server トークン前提・v0.2で変更）
 
 ### 目的
 
-F-01-3（最小権限）を満たしつつ、F-03（テンプレートからのリポジトリ作成＋ブランチ保護）と F-05/F-06（PR操作・revert）が全部成立する権限セットを実機で確定する。
+F-01-3（最小権限）を満たしつつ、v0.2 の認証方式である **GitHub App の user-to-server トークン**（installation token ではない。要件§9.1）で、F-03（テンプレートからのリポジトリ作成＋topic付与＋ブランチ保護）と F-05/F-06（PR操作・revert・デプロイ状態参照）が全部成立する権限セットを実機で確定する。
 
 ### 検証手順
 
-1. 検証用 GitHub App を [github-app-setup.md](github-app-setup.md) のドラフト権限（Contents / Pull requests / Administration、いずれも Read & Write）で作成
-2. installation token で以下を順に実行し、権限不足エラーの有無を記録:
-   - テンプレートリポジトリからの生成（`POST /repos/{owner}/{repo}/generate`）— **要検証ポイント**: ユーザー個人アカウント配下への新規リポジトリ作成が installation 権限だけで可能か。App の installation はリポジトリ単位のため、「まだ存在しないリポジトリ」の作成にはユーザーOAuthトークン（`repo` 相当）や installation の repository_selection=all が必要になる可能性がある
-   - ブランチ保護の設定（Administration: Write が必要）
+1. 検証用 GitHub App を [github-app-setup.md](github-app-setup.md) のドラフト設定（Contents / Pull requests / Administration いずれも Read & Write、Webhookなし、Expire user authorization tokens 有効）で作成
+2. OAuth フロー（認可コード → Worker `/oauth/token` 相当の交換）で **user-to-server トークン**を取得し、以下を順に実行して権限不足エラーの有無を記録:
+   - **テンプレートリポジトリからの新規リポジトリ作成**（`POST /repos/{template_owner}/{template_repo}/generate`）— **最重要の要検証ポイント（v0.1 から変更）**: ユーザー個人アカウント配下への「まだ存在しないリポジトリ」の作成が user-to-server トークンで可能か。user-to-server トークンの操作範囲は原則「インストール時に選択済みのリポジトリ」に限られるため、新規作成の成立条件（インストールの repository_selection、テンプレート側の可視性・インストール状態等）を特定する
+   - **topic `jibun-site` の付与/削除**（`PUT /repos/{owner}/{repo}/topics`）と description の設定 — サイト発見方式（DBの代替。[architecture.md](architecture.md) §4）の成立に必須
+   - **ブランチ保護の設定**（Administration: Write が必要）
    - PR list / squash merge / close、revert 用ブランチ・PR作成（Contents + Pull requests）
-   - Webhook（`pull_request`, `deployment_status`, `installation`）の受信
-3. 新規作成したリポジトリが installation の対象に自動で入るか（ユーザーの再操作なしにPR操作できるか）を確認
+   - **デプロイ状態・プレビューURLの読み取り**（deployments / deployment statuses / PRコメントのポーリング。追加で Deployments: Read 権限が要るかを確認）
+   - **トークンリフレッシュ**（`refresh_token` grant での更新が期待どおり動くか。期限切れ時のエラー形も記録）
+3. 新規作成したリポジトリが App のインストール対象に自動で入り、**ユーザーの再操作なしに**同じトークンで PR 操作・topic 操作ができるかを確認
 
 ### 判断基準
 
-- 上記すべてが「Contents / Pull requests / Administration ＋ 3 Webhookイベント」の範囲で成立すること
-- Administration が広すぎると判断される場合（ブランチ保護のためだけに必要）、外した場合の影響（保護なし運用＋検証2の遵守率で許容できるか）を評価する
+- 上記すべてが「Contents / Pull requests / Administration（＋必要なら Deployments: Read）」の範囲で、user-to-server トークンのみで成立すること（Webhook・installation token・App秘密鍵を使わない）
+- Administration が広すぎると判断される場合（ブランチ保護と topic のために必要）、外した場合の影響（保護なし運用＋検証2の遵守率で許容できるか、topic の代替手段）を評価する
 
 ### フォールバック
 
-- リポジトリ作成が installation 権限で不可の場合: ウィザードStep2のOAuthで一時的にユーザートークン（最小スコープ）を使ってリポジトリ作成だけ行い、以後の操作は installation token に戻す。トークンは作成処理後に破棄し、NFR-1（永続保存しない）を維持
-- それも不可/複雑すぎる場合: 「GitHub上でテンプレートから作成」への誘導リンク＋作成完了検知、という半手動フローに切り替える（ウィザードの手順が1つ増える）
+- **リポジトリ新規作成が user-to-server トークンで不可の場合**: 「GitHub上でテンプレートから作成」への誘導リンク（`https://github.com/new?template_owner=...&template_name=...`）＋作成完了のポーリング検知、という半手動フローに切り替える（ウィザードの手順が1つ増える）。作成後に App のインストール対象へ追加してもらう導線もあわせて設計する
+- topic 操作が不可の場合: サイト発見の目印をリポジトリ命名規則（プレフィックス）や特定ファイルの存在に切り替える
+- ブランチ保護が設定不可の場合: 保護なし運用とし、検証2のプロンプト遵守率と F-06-4 の復旧導線で補う
 
 ---
 
@@ -157,4 +164,4 @@ F-01-3（最小権限）を満たしつつ、F-03（テンプレートからの�
 
 - 検証1 → [cloudflare-setup.md](cloudflare-setup.md)（手順の確定/削除）、ウィザードStep3実装、未決事項5
 - 検証2 → `lib/prompt.ts` の文面、`lib/ai-services.ts`、F-08 コスト見積り（未決事項4）
-- 検証3 → [github-app-setup.md](github-app-setup.md)（権限の確定）、`lib/github.ts` 実装方針
+- 検証3 → [github-app-setup.md](github-app-setup.md)（権限の確定）、`lib/github-client.ts`・`lib/auth.ts` 実装方針、[client-contract.md](client-contract.md) の `createSite` 仕様

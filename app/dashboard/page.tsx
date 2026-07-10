@@ -1,37 +1,40 @@
 "use client";
 
 // ダッシュボード — サイト一覧（画面一覧 §10-3）。複数サイト対応の構造。
+// v0.2: githubClient.listSites() を usePolling（30秒・非表示時停止）で取得。
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import Header from "@/components/Header";
 import StatusBadge from "@/components/StatusBadge";
 import ErrorNotice from "@/components/ErrorNotice";
-import { apiFetch, ApiCallError } from "@/components/api";
+import { toAppError } from "@/components/errors";
 import { formatDateTime } from "@/components/format";
 import { useCurrentUser } from "@/components/useCurrentUser";
+import * as githubClient from "@/lib/github-client";
+import { usePolling } from "@/lib/polling";
 import { TERMS } from "@/lib/terms";
-import type { Site } from "@/lib/types";
+import type { AppError, Site } from "@/lib/types";
+
+const POLL_INTERVAL_MS = 30_000;
 
 export default function DashboardPage() {
   const { user, loading: userLoading } = useCurrentUser();
   const [sites, setSites] = useState<Site[] | null>(null);
-  const [error, setError] = useState<ApiCallError | null>(null);
+  const [error, setError] = useState<AppError | null>(null);
 
-  useEffect(() => {
+  const refresh = useCallback(async () => {
     if (!user) return;
-    let cancelled = false;
-    apiFetch<{ sites: Site[] }>("/api/sites")
-      .then(({ sites }) => {
-        if (!cancelled) setSites(sites);
-      })
-      .catch((e: ApiCallError) => {
-        if (!cancelled) setError(e);
-      });
-    return () => {
-      cancelled = true;
-    };
+    try {
+      const sites = await githubClient.listSites();
+      setSites(sites);
+      setError(null);
+    } catch (e) {
+      setError(toAppError(e));
+    }
   }, [user]);
+
+  usePolling(refresh, { intervalMs: POLL_INTERVAL_MS, visibleOnly: true });
 
   if (userLoading) {
     return (
@@ -86,8 +89,8 @@ export default function DashboardPage() {
           <div style={{ display: "grid", gap: 16 }}>
             {sites.map((site) => (
               <Link
-                key={site.id}
-                href={`/sites/${site.id}`}
+                key={site.repoName}
+                href={`/site?name=${encodeURIComponent(site.repoName)}`}
                 className="card"
                 style={{
                   display: "flex",

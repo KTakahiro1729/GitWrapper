@@ -1,15 +1,20 @@
 "use client";
 
 // 「公開状況」タブ（F-06）— URL・状態・履歴・巻き戻し。
+// v0.2: githubClient を直接呼ぶ。デプロイ失敗時は復旧プロンプトを添える（F-06-4）。
 
 import { useEffect, useState } from "react";
 import ConfirmDialog from "./ConfirmDialog";
 import ErrorNotice from "./ErrorNotice";
 import StatusBadge from "./StatusBadge";
-import { apiFetch, ApiCallError } from "./api";
+import { toAppError } from "./errors";
 import { formatDateTime } from "./format";
+import { AI_SERVICES } from "@/lib/ai-services";
+import * as githubClient from "@/lib/github-client";
+import { buildRecoveryPrompt } from "@/lib/prompt";
+import * as storage from "@/lib/storage";
 import { TERMS } from "@/lib/terms";
-import type { HistoryEntry, Site } from "@/lib/types";
+import type { AppError, HistoryEntry, Site } from "@/lib/types";
 
 interface Props {
   site: Site;
@@ -20,42 +25,49 @@ export default function StatusTab({ site, onChanged }: Props) {
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
   const [revertTarget, setRevertTarget] = useState<HistoryEntry | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<ApiCallError | null>(null);
+  const [error, setError] = useState<AppError | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    apiFetch<{ history: HistoryEntry[] }>(`/api/sites/${site.id}/history`)
-      .then(({ history }) => {
+    githubClient
+      .listHistory(site.repoName)
+      .then((history) => {
         if (!cancelled) setHistory(history);
       })
-      .catch((e: ApiCallError) => {
-        if (!cancelled) setError(e);
+      .catch((e: unknown) => {
+        if (!cancelled) setError(toAppError(e));
       });
     return () => {
       cancelled = true;
     };
-  }, [site.id, reloadKey]);
+  }, [site.repoName, reloadKey]);
 
   async function handleRevert() {
     if (!revertTarget) return;
     setBusy(true);
     setError(null);
     try {
-      await apiFetch(`/api/sites/${site.id}/revert`, {
-        method: "POST",
-        body: JSON.stringify({ sha: revertTarget.sha }),
-      });
+      await githubClient.revertTo(site.repoName, revertTarget.sha);
       setRevertTarget(null);
       setReloadKey((k) => k + 1);
       onChanged();
     } catch (e) {
-      setError(e as ApiCallError);
+      setError(toAppError(e));
       setRevertTarget(null);
     } finally {
       setBusy(false);
     }
   }
+
+  // F-06-4: デプロイ失敗時にAIへ貼って相談するための復旧プロンプト
+  const service = AI_SERVICES[storage.getAiService() ?? "claude-code"];
+  const deployErrorRecoveryPrompt = buildRecoveryPrompt({
+    repoFullName: site.repoFullName,
+    context:
+      "サイトの公開（Cloudflare Pages のデプロイ）がエラーになりました。最新の変更内容を確認し、公開が失敗する原因を修正してください。",
+    repoInstruction: service.repoInstruction(site.repoFullName),
+  });
 
   return (
     <div>
@@ -90,7 +102,10 @@ export default function StatusTab({ site, onChanged }: Props) {
           最終更新: {formatDateTime(site.lastPublishedAt)}
         </p>
         {site.deployStatus === "error" && (
-          <ErrorNotice message="更新に失敗しました。もう一度お試しください。それでも直らないときは、「直してもらう」タブからAIに相談してください。" />
+          <ErrorNotice
+            message="更新に失敗しました。もう一度お試しください。それでも直らないときは、下のボタンでメッセージをコピーしてAIに相談してください。"
+            recoveryPrompt={deployErrorRecoveryPrompt}
+          />
         )}
       </div>
 

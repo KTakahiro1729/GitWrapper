@@ -1,26 +1,28 @@
 "use client";
 
 // ステップ2: 本サービスとGitHubの連携（F-01-1, F-01-3）
-// /api/auth/login 経由でGitHub Appのインストール・認可へ誘導する。
+// v0.2: lib/auth.loginUrl() のGitHub認可画面へ遷移し、/callback で戻ってくる。
+// 連携済みかどうかは親（wizard/page.tsx）がトークン有無＋getViewer()で判定して渡す。
 
-import type { User } from "@/lib/types";
+import type { Viewer } from "@/lib/types";
+import { loginUrl } from "@/lib/auth";
 
 export default function StepServiceLink({
-  user,
+  loggedIn,
+  viewer,
   onNext,
   onBack,
 }: {
-  user: User | null;
+  loggedIn: boolean;
+  viewer: Viewer | null;
   onNext: () => void;
   onBack: () => void;
 }) {
-  const linked = user !== null;
-
   return (
     <div className="card">
       <h2 style={{ marginTop: 0 }}>このサービスとGitHubをつなぐ</h2>
 
-      {linked ? (
+      {loggedIn ? (
         <>
           <div
             style={{
@@ -32,8 +34,14 @@ export default function StepServiceLink({
               marginBottom: 16,
             }}
           >
-            連携が完了しています（{user.githubLogin} さん）
+            {viewer
+              ? `連携が完了しています（${viewer.login} さん）`
+              : "連携が完了しています"}
           </div>
+          <p className="muted">
+            これから、サイトに変更が届いたときは、GitHubからお知らせメールも届きます。
+            この画面を開いていないときでも、メールで気づくことができます。
+          </p>
           <div style={{ display: "flex", justifyContent: "space-between", marginTop: 24 }}>
             <button className="btn btn-secondary" onClick={onBack}>
               戻る
@@ -57,9 +65,14 @@ export default function StepServiceLink({
             <button className="btn btn-secondary" onClick={onBack}>
               戻る
             </button>
-            <a className="btn btn-primary" href="/api/auth/login">
+            <button
+              className="btn btn-primary"
+              onClick={() => {
+                window.location.href = loginUrl();
+              }}
+            >
               GitHubと連携する
-            </a>
+            </button>
           </div>
         </>
       )}

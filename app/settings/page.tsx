@@ -1,16 +1,21 @@
 "use client";
 
-// 設定（画面一覧 §10-5）— 連携状態・メール通知・サイト削除。
+// 設定（画面一覧 §10-5）— 連携状態・ログアウト・サイト登録解除。
+// v0.2: メール通知は廃止（F-07。サーバー状態を持たないため）。
 // 連携状態の表示に限り GitHub / Cloudflare のサービス名を出してよい（§6 例外に準ずる）。
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import Header from "@/components/Header";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import ErrorNotice from "@/components/ErrorNotice";
-import { apiFetch, ApiCallError } from "@/components/api";
+import { toAppError } from "@/components/errors";
 import { useCurrentUser } from "@/components/useCurrentUser";
 import { AI_SERVICES } from "@/lib/ai-services";
-import type { Site } from "@/lib/types";
+import * as auth from "@/lib/auth";
+import * as githubClient from "@/lib/github-client";
+import * as storage from "@/lib/storage";
+import type { AiService, AppError, Site } from "@/lib/types";
 
 function LinkStateBadge({ linked }: { linked: boolean }) {
   return (
@@ -21,46 +26,46 @@ function LinkStateBadge({ linked }: { linked: boolean }) {
 }
 
 export default function SettingsPage() {
+  const router = useRouter();
   const { user, loading: userLoading } = useCurrentUser();
   const [sites, setSites] = useState<Site[] | null>(null);
-  const [emailOn, setEmailOn] = useState<boolean | null>(null);
-  const [savingEmail, setSavingEmail] = useState(false);
+  const [cloudflareLinked, setCloudflareLinked] = useState(false);
+  const [aiService, setAiService] = useState<AiService>("claude-code");
   const [deleteTarget, setDeleteTarget] = useState<Site | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [error, setError] = useState<ApiCallError | null>(null);
+  const [error, setError] = useState<AppError | null>(null);
+
+  // localStorage 由来の状態はマウント後に読む（プリレンダリングとの不一致回避）
+  useEffect(() => {
+    setCloudflareLinked(storage.getCloudflareLinked());
+    const stored = storage.getAiService();
+    if (stored) setAiService(stored);
+  }, []);
 
   useEffect(() => {
     if (!user) return;
-    setEmailOn(user.emailNotifications);
     let cancelled = false;
-    apiFetch<{ sites: Site[] }>("/api/sites")
-      .then(({ sites }) => {
+    githubClient
+      .listSites()
+      .then((sites) => {
         if (!cancelled) setSites(sites);
       })
-      .catch((e: ApiCallError) => {
-        if (!cancelled) setError(e);
+      .catch((e: unknown) => {
+        if (!cancelled) setError(toAppError(e));
       });
     return () => {
       cancelled = true;
     };
   }, [user]);
 
-  async function toggleEmail() {
-    if (emailOn === null || savingEmail) return;
-    const next = !emailOn;
-    setSavingEmail(true);
-    setError(null);
-    try {
-      await apiFetch("/api/me", {
-        method: "PATCH",
-        body: JSON.stringify({ emailNotifications: next }),
-      });
-      setEmailOn(next);
-    } catch (e) {
-      setError(e as ApiCallError);
-    } finally {
-      setSavingEmail(false);
-    }
+  function handleAiServiceChange(next: AiService) {
+    setAiService(next);
+    storage.setAiService(next);
+  }
+
+  function handleLogout() {
+    auth.logout();
+    router.push("/");
   }
 
   async function handleDelete() {
@@ -68,11 +73,13 @@ export default function SettingsPage() {
     setDeleting(true);
     setError(null);
     try {
-      await apiFetch(`/api/sites/${deleteTarget.id}`, { method: "DELETE" });
-      setSites((s) => s?.filter((x) => x.id !== deleteTarget.id) ?? null);
+      await githubClient.deleteSiteRegistration(deleteTarget.repoName);
+      setSites(
+        (s) => s?.filter((x) => x.repoName !== deleteTarget.repoName) ?? null
+      );
       setDeleteTarget(null);
     } catch (e) {
-      setError(e as ApiCallError);
+      setError(toAppError(e));
       setDeleteTarget(null);
     } finally {
       setDeleting(false);
@@ -86,8 +93,6 @@ export default function SettingsPage() {
       </main>
     );
   }
-
-  const aiService = AI_SERVICES[user.aiService];
 
   return (
     <>
@@ -110,48 +115,67 @@ export default function SettingsPage() {
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
+                gap: 16,
               }}
             >
               <div>
                 <div style={{ fontWeight: 600 }}>GitHub</div>
                 <div className="muted">
-                  アカウント: {user.githubLogin}
+                  ログイン中のアカウント: {user.login}
                   （作ったサイトのデータはここに保存されます）
                 </div>
               </div>
-              <LinkStateBadge linked={user.installationId !== null} />
+              <LinkStateBadge linked />
             </div>
             <div
               style={{
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
+                gap: 16,
               }}
             >
               <div>
                 <div style={{ fontWeight: 600 }}>Cloudflare</div>
                 <div className="muted">サイトを無料で公開するための連携です</div>
               </div>
-              <LinkStateBadge linked={user.cloudflareLinked} />
+              <LinkStateBadge linked={cloudflareLinked} />
             </div>
             <div
               style={{
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
+                gap: 16,
               }}
             >
               <div>
                 <div style={{ fontWeight: 600 }}>利用中のAIサービス</div>
-                <div className="muted">{aiService.description}</div>
+                <div className="muted">
+                  {AI_SERVICES[aiService].description}
+                </div>
               </div>
-              <span className="badge badge-unknown">{aiService.label}</span>
+              <select
+                className="select"
+                value={aiService}
+                onChange={(e) =>
+                  handleAiServiceChange(e.target.value as AiService)
+                }
+                aria-label="利用するAIサービスを選ぶ"
+                style={{ flexShrink: 0, width: "auto" }}
+              >
+                {Object.values(AI_SERVICES).map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
         </section>
 
         <section className="card" style={{ marginBottom: 20 }}>
-          <h2 style={{ marginTop: 0, fontSize: 18 }}>メール通知</h2>
+          <h2 style={{ marginTop: 0, fontSize: 18 }}>ログアウト</h2>
           <div
             style={{
               display: "flex",
@@ -161,17 +185,16 @@ export default function SettingsPage() {
             }}
           >
             <p className="muted" style={{ margin: 0 }}>
-              変更が届いたとき・公開が完了/失敗したときにメールでお知らせします。
+              このサービスのログイン情報は、いま使っているブラウザの中にだけ保存されています。
+              ログアウトするとブラウザから消えますが、「GitHubでログイン」を押せばいつでも同じ状態に戻れます。
             </p>
             <button
               type="button"
-              className={emailOn ? "btn btn-primary" : "btn btn-secondary"}
-              onClick={toggleEmail}
-              disabled={savingEmail || emailOn === null}
-              aria-pressed={emailOn === true}
+              className="btn btn-secondary"
+              onClick={handleLogout}
               style={{ flexShrink: 0 }}
             >
-              {savingEmail ? "保存中…" : emailOn ? "オン" : "オフ"}
+              ログアウト
             </button>
           </div>
         </section>
@@ -188,7 +211,7 @@ export default function SettingsPage() {
           {sites !== null &&
             sites.map((site) => (
               <div
-                key={site.id}
+                key={site.repoName}
                 style={{
                   display: "flex",
                   justifyContent: "space-between",

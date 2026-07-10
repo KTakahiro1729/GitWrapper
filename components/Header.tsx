@@ -2,17 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { apiFetch } from "./api";
+import * as auth from "@/lib/auth";
 
 export default function Header() {
   const router = useRouter();
 
-  async function handleLogout() {
-    try {
-      await apiFetch("/api/auth/logout", { method: "POST" });
-    } catch {
-      // ログアウト失敗時もトップへ戻す
-    }
+  function handleLogout() {
+    auth.logout();
     router.push("/");
   }
 

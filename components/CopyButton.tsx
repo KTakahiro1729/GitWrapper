@@ -8,12 +8,15 @@ interface Props {
   text: string;
   label?: string;
   primary?: boolean;
+  /** コピーに成功したときに呼ぶ（F-07-2 のポーリング短縮トリガー等） */
+  onCopied?: () => void;
 }
 
 export default function CopyButton({
   text,
   label = "コピーする",
   primary = false,
+  onCopied,
 }: Props) {
   const [copied, setCopied] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -30,6 +33,7 @@ export default function CopyButton({
       await navigator.clipboard.writeText(text);
       setCopied(true);
       setFailed(false);
+      onCopied?.();
     } catch {
       setFailed(true);
       setCopied(false);

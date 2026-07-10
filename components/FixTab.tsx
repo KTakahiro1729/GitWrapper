@@ -1,53 +1,30 @@
 "use client";
 
 // 「直してもらう」タブ（F-04）— 依頼を書いてプロンプトを作り、AIに貼るだけ。
+// v0.2: サーバー呼び出しを廃止し、lib/prompt.ts の buildPrompt をクライアントで直接実行する。
 
 import { useState } from "react";
 import CopyButton from "./CopyButton";
-import ErrorNotice from "./ErrorNotice";
-import { apiFetch, ApiCallError } from "./api";
+import { AI_SERVICES } from "@/lib/ai-services";
+import { buildPrompt, REQUEST_TEMPLATES } from "@/lib/prompt";
+import * as storage from "@/lib/storage";
 import { TERMS } from "@/lib/terms";
 
-// よくある依頼テンプレート（F-04-4）。templateKey はサーバー契約に渡す値。
-const REQUEST_TEMPLATES: {
-  key: string;
-  label: string;
-  starter: string;
-}[] = [
-  {
-    key: "text-edit",
-    label: "文言を直す",
-    starter: "「◯◯」という文章を「△△」に変えてください。",
-  },
-  {
-    key: "image-replace",
-    label: "画像を差し替える",
-    starter:
-      "トップの画像を差し替えたいです。どんな画像が良いか提案して、仮の画像に差し替えてください。",
-  },
-  {
-    key: "color-change",
-    label: "色を変える",
-    starter: "サイト全体の色合いを◯◯系に変えてください。",
-  },
-  {
-    key: "add-page",
-    label: "ページを増やす",
-    starter: "「◯◯」のページを新しく追加してください。内容は△△です。",
-  },
-];
-
 interface Props {
-  siteId: string;
+  /** owner/repo 形式（プロンプトの対象リポジトリ指定に使う） */
+  repoFullName: string;
   /** 未反映の「届いた変更」の件数（§9.3 コンフリクト回避の警告用） */
   pendingProposalCount: number;
   onGoToProposals: () => void;
+  /** 依頼文をコピーした直後に呼ぶ（F-07-2: ポーリング短縮の合図） */
+  onPromptCopied: () => void;
 }
 
 export default function FixTab({
-  siteId,
+  repoFullName,
   pendingProposalCount,
   onGoToProposals,
+  onPromptCopied,
 }: Props) {
   const [request, setRequest] = useState("");
   const [templateKey, setTemplateKey] = useState<string | undefined>();
@@ -55,33 +32,22 @@ export default function FixTab({
     prompt: string;
     openUrl: string;
   } | null>(null);
-  const [generating, setGenerating] = useState(false);
-  const [error, setError] = useState<ApiCallError | null>(null);
 
   function applyTemplate(key: string, starter: string) {
     setTemplateKey(key);
     setRequest((prev) => (prev.trim() ? prev : starter));
   }
 
-  async function handleGenerate() {
-    if (!request.trim() || generating) return;
-    setGenerating(true);
-    setError(null);
-    setResult(null);
-    try {
-      const res = await apiFetch<{ prompt: string; openUrl: string }>(
-        `/api/sites/${siteId}/prompt`,
-        {
-          method: "POST",
-          body: JSON.stringify({ request: request.trim(), templateKey }),
-        }
-      );
-      setResult(res);
-    } catch (e) {
-      setError(e as ApiCallError);
-    } finally {
-      setGenerating(false);
-    }
+  function handleGenerate() {
+    if (!request.trim()) return;
+    const service = AI_SERVICES[storage.getAiService() ?? "claude-code"];
+    const prompt = buildPrompt({
+      repoFullName,
+      request: request.trim(),
+      templateKey,
+      repoInstruction: service.repoInstruction(repoFullName),
+    });
+    setResult({ prompt, openUrl: service.newSessionUrl });
   }
 
   return (
@@ -120,13 +86,13 @@ export default function FixTab({
         <div
           style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}
         >
-          {REQUEST_TEMPLATES.map((t) => (
+          {Object.values(REQUEST_TEMPLATES).map((t) => (
             <button
               key={t.key}
               type="button"
               className="btn btn-secondary"
               style={{ padding: "6px 14px", fontSize: 14 }}
-              onClick={() => applyTemplate(t.key, t.starter)}
+              onClick={() => applyTemplate(t.key, t.body)}
             >
               {t.label}
             </button>
@@ -143,19 +109,12 @@ export default function FixTab({
             type="button"
             className="btn btn-primary"
             onClick={handleGenerate}
-            disabled={!request.trim() || generating}
+            disabled={!request.trim()}
           >
-            {generating ? "作成中…" : "AIへの依頼文を作る"}
+            AIへの依頼文を作る
           </button>
         </div>
       </div>
-
-      {error && (
-        <ErrorNotice
-          message={error.message}
-          recoveryPrompt={error.recoveryPrompt}
-        />
-      )}
 
       {result && (
         <div className="card" style={{ marginTop: 20 }}>
@@ -181,7 +140,12 @@ export default function FixTab({
             {result.prompt}
           </pre>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-            <CopyButton text={result.prompt} label="依頼文をコピーする" primary />
+            <CopyButton
+              text={result.prompt}
+              label="依頼文をコピーする"
+              primary
+              onCopied={onPromptCopied}
+            />
             <a
               href={result.openUrl}
               target="_blank"

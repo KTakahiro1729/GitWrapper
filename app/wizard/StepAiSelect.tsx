@@ -1,40 +1,31 @@
 "use client";
 
 // ステップ4: AIサービス選択（F-02-4）
-// lib/ai-services.ts の説明文を使ったカード選択 → POST /api/wizard/ai-service
+// lib/ai-services.ts の説明文を使ったカード選択 → v0.2では localStorage（lib/storage）に保存する。
 
-import { useState } from "react";
-import type { AiService, User } from "@/lib/types";
+import { useEffect, useState } from "react";
+import type { AiService } from "@/lib/types";
 import { AI_SERVICES } from "@/lib/ai-services";
-import { postJson } from "./api";
+import { getAiService, setAiService } from "@/lib/storage";
 
 export default function StepAiSelect({
-  user,
   onNext,
   onBack,
 }: {
-  user: User | null;
   onNext: () => void;
   onBack: () => void;
 }) {
-  const [selected, setSelected] = useState<AiService | null>(
-    user?.aiService ?? null
-  );
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<AiService | null>(null);
 
-  async function handleConfirm() {
+  // 保存済みの選択があれば復元（静的エクスポートのためマウント後に読む）
+  useEffect(() => {
+    setSelected(getAiService());
+  }, []);
+
+  function handleConfirm() {
     if (!selected) return;
-    setSubmitting(true);
-    setError(null);
-    try {
-      await postJson("/api/wizard/ai-service", { aiService: selected });
-      onNext();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "うまくいきませんでした。もう一度お試しください。");
-    } finally {
-      setSubmitting(false);
-    }
+    setAiService(selected); // 選択を保存（以後のプロンプト文面切り替えに使う）
+    onNext();
   }
 
   return (
@@ -86,22 +77,12 @@ export default function StepAiSelect({
         })}
       </div>
 
-      {error && (
-        <div className="error-box" style={{ marginBottom: 16 }}>
-          {error}
-        </div>
-      )}
-
       <div style={{ display: "flex", justifyContent: "space-between" }}>
-        <button className="btn btn-secondary" onClick={onBack} disabled={submitting}>
+        <button className="btn btn-secondary" onClick={onBack}>
           戻る
         </button>
-        <button
-          className="btn btn-primary"
-          onClick={handleConfirm}
-          disabled={!selected || submitting}
-        >
-          {submitting ? "保存しています…" : "このサービスを使う — 次へ進む"}
+        <button className="btn btn-primary" onClick={handleConfirm} disabled={!selected}>
+          このサービスを使う — 次へ進む
         </button>
       </div>
     </div>

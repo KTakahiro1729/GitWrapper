@@ -1,54 +1,38 @@
 "use client";
 
 // サイト作成（F-03）— テンプレートを選んで表示名を入力するだけ。
+// v0.2: テンプレート一覧は lib/templates-catalog.ts から直接、作成は githubClient.createSite()。
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Header from "@/components/Header";
 import ErrorNotice from "@/components/ErrorNotice";
-import { apiFetch, ApiCallError } from "@/components/api";
+import { toAppError } from "@/components/errors";
 import { useCurrentUser } from "@/components/useCurrentUser";
-import type { Site, SiteTemplate } from "@/lib/types";
+import * as githubClient from "@/lib/github-client";
+import { TEMPLATES } from "@/lib/templates-catalog";
+import type { AppError } from "@/lib/types";
 
 export default function NewSitePage() {
   const router = useRouter();
-  const { user, loading: userLoading } = useCurrentUser();
-  const [templates, setTemplates] = useState<SiteTemplate[] | null>(null);
+  const { loading: userLoading } = useCurrentUser();
   const [templateId, setTemplateId] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState("");
   const [creating, setCreating] = useState(false);
-  const [error, setError] = useState<ApiCallError | null>(null);
-
-  useEffect(() => {
-    if (!user) return;
-    let cancelled = false;
-    apiFetch<{ templates: SiteTemplate[] }>("/api/templates")
-      .then(({ templates }) => {
-        if (!cancelled) setTemplates(templates);
-      })
-      .catch((e: ApiCallError) => {
-        if (!cancelled) setError(e);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [user]);
+  const [error, setError] = useState<AppError | null>(null);
 
   async function handleCreate() {
     if (!templateId || !displayName.trim() || creating) return;
     setCreating(true);
     setError(null);
     try {
-      const { site } = await apiFetch<{ site: Site }>("/api/sites", {
-        method: "POST",
-        body: JSON.stringify({
-          displayName: displayName.trim(),
-          templateId,
-        }),
+      const site = await githubClient.createSite({
+        displayName: displayName.trim(),
+        templateId,
       });
-      router.push(`/sites/${site.id}`);
+      router.push(`/site?name=${encodeURIComponent(site.repoName)}`);
     } catch (e) {
-      setError(e as ApiCallError);
+      setError(toAppError(e));
       setCreating(false);
     }
   }
@@ -69,53 +53,48 @@ export default function NewSitePage() {
 
         <section style={{ marginBottom: 32 }}>
           <h2 style={{ fontSize: 18 }}>1. デザインのひな形を選ぶ</h2>
-          {templates === null && !error && (
-            <p className="muted">読み込み中…</p>
-          )}
-          {templates !== null && (
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
-                gap: 16,
-              }}
-            >
-              {templates.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  className="card"
-                  onClick={() => setTemplateId(t.id)}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
+              gap: 16,
+            }}
+          >
+            {TEMPLATES.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className="card"
+                onClick={() => setTemplateId(t.id)}
+                style={{
+                  cursor: "pointer",
+                  textAlign: "left",
+                  font: "inherit",
+                  padding: 16,
+                  borderColor:
+                    templateId === t.id ? "var(--primary)" : "var(--border)",
+                  borderWidth: 2,
+                  outline: "none",
+                }}
+                aria-pressed={templateId === t.id}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={t.previewImage}
+                  alt={`${t.name}のプレビュー`}
                   style={{
-                    cursor: "pointer",
-                    textAlign: "left",
-                    font: "inherit",
-                    padding: 16,
-                    borderColor:
-                      templateId === t.id ? "var(--primary)" : "var(--border)",
-                    borderWidth: 2,
-                    outline: "none",
+                    width: "100%",
+                    borderRadius: 6,
+                    border: "1px solid var(--border)",
+                    display: "block",
+                    marginBottom: 10,
                   }}
-                  aria-pressed={templateId === t.id}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={t.previewImage}
-                    alt={`${t.name}のプレビュー`}
-                    style={{
-                      width: "100%",
-                      borderRadius: 6,
-                      border: "1px solid var(--border)",
-                      display: "block",
-                      marginBottom: 10,
-                    }}
-                  />
-                  <div style={{ fontWeight: 600 }}>{t.name}</div>
-                  <div className="muted">{t.description}</div>
-                </button>
-              ))}
-            </div>
-          )}
+                />
+                <div style={{ fontWeight: 600 }}>{t.name}</div>
+                <div className="muted">{t.description}</div>
+              </button>
+            ))}
+          </div>
         </section>
 
         <section style={{ marginBottom: 32 }}>

@@ -1,13 +1,31 @@
 "use client";
 
 // ステップ5: 最初のサイト作成（F-03）
-// GET /api/templates でテンプレート表示 → 表示名入力 → POST /api/sites
-// 完了後は公開URLと「AIに最初の指示を出す」導線（F-03-4）
+// v0.2: テンプレートは lib/templates-catalog.ts の定数を直接表示し、
+// 作成は githubClient.createSite()（ブラウザからGitHub APIを直接呼ぶ）。
+// 完了後は公開URLと「AIに最初の指示を出す」導線（F-03-4）。
 
-import { useEffect, useState } from "react";
-import type { Site, SiteTemplate } from "@/lib/types";
+import { useState } from "react";
+import type { Site } from "@/lib/types";
 import { TERMS } from "@/lib/terms";
-import { getJson, postJson } from "./api";
+import { TEMPLATES } from "@/lib/templates-catalog";
+import * as githubClient from "@/lib/github-client";
+
+const FALLBACK_MESSAGE = "うまくいきませんでした。もう一度お試しください。";
+
+/** AppError（lib側が翻訳して投げる）/ Error のどちらでも message を取り出す */
+function errorMessage(e: unknown): string {
+  if (
+    e &&
+    typeof e === "object" &&
+    "message" in e &&
+    typeof (e as { message: unknown }).message === "string" &&
+    (e as { message: string }).message !== ""
+  ) {
+    return (e as { message: string }).message;
+  }
+  return FALLBACK_MESSAGE;
+}
 
 export default function StepFirstSite({
   onBack,
@@ -17,47 +35,25 @@ export default function StepFirstSite({
   /** サイト作成が完了した時に呼ぶ（進捗を done として保存する） */
   onDone: () => void;
 }) {
-  const [templates, setTemplates] = useState<SiteTemplate[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [templateId, setTemplateId] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createdSite, setCreatedSite] = useState<Site | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    getJson<{ templates: SiteTemplate[] }>("/api/templates")
-      .then((data) => {
-        if (!cancelled) setTemplates(data.templates);
-      })
-      .catch((e) => {
-        if (!cancelled) {
-          setLoadError(
-            e instanceof Error
-              ? e.message
-              : "ひな形の読み込みに失敗しました。ページを再読み込みしてください。"
-          );
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   async function handleCreate() {
     if (!templateId || displayName.trim() === "") return;
     setSubmitting(true);
     setError(null);
     try {
-      const data = await postJson<{ site: Site }>("/api/sites", {
+      const site = await githubClient.createSite({
         displayName: displayName.trim(),
         templateId,
       });
-      setCreatedSite(data.site);
+      setCreatedSite(site);
       onDone();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "うまくいきませんでした。もう一度お試しください。");
+      setError(errorMessage(e));
     } finally {
       setSubmitting(false);
     }
@@ -93,10 +89,11 @@ export default function StepFirstSite({
         )}
         <p className="muted">
           つぎは、AIにお願いしてサイトをあなた好みに変えていきましょう。
+          変更が届くと、GitHubからお知らせメールも届きます。
         </p>
         <a
           className="btn btn-primary"
-          href={`/sites/${createdSite.id}?tab=fix`}
+          href={`/site?name=${encodeURIComponent(createdSite.repoName)}&tab=fix`}
           style={{ fontSize: 17, padding: "14px 32px", marginTop: 8 }}
         >
           AIに最初の指示を出す
@@ -113,69 +110,62 @@ export default function StepFirstSite({
         中身はあとからAIにお願いして自由に変えられます。
       </p>
 
-      {loadError && <div className="error-box">{loadError}</div>}
-      {templates === null && !loadError && (
-        <p className="muted">ひな形を読み込んでいます…</p>
-      )}
-
-      {templates && (
-        <div
-          role="radiogroup"
-          aria-label="ひな形の選択"
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
-            gap: 16,
-            margin: "24px 0",
-          }}
-        >
-          {templates.map((template) => {
-            const isSelected = templateId === template.id;
-            return (
-              <button
-                key={template.id}
-                role="radio"
-                aria-checked={isSelected}
-                onClick={() => setTemplateId(template.id)}
-                className="card"
+      <div
+        role="radiogroup"
+        aria-label="ひな形の選択"
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gap: 16,
+          margin: "24px 0",
+        }}
+      >
+        {TEMPLATES.map((template) => {
+          const isSelected = templateId === template.id;
+          return (
+            <button
+              key={template.id}
+              role="radio"
+              aria-checked={isSelected}
+              onClick={() => setTemplateId(template.id)}
+              className="card"
+              style={{
+                cursor: "pointer",
+                textAlign: "left",
+                fontFamily: "inherit",
+                fontSize: 15,
+                padding: 12,
+                borderColor: isSelected ? "var(--primary)" : "var(--border)",
+                borderWidth: 2,
+                background: isSelected ? "#eff6ff" : "var(--surface)",
+              }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={template.previewImage}
+                alt={`${template.name}のプレビュー`}
                 style={{
-                  cursor: "pointer",
-                  textAlign: "left",
-                  fontFamily: "inherit",
-                  fontSize: 15,
-                  padding: 12,
-                  borderColor: isSelected ? "var(--primary)" : "var(--border)",
-                  borderWidth: 2,
-                  background: isSelected ? "#eff6ff" : "var(--surface)",
+                  width: "100%",
+                  aspectRatio: "4 / 3",
+                  objectFit: "cover",
+                  borderRadius: 6,
+                  background: "var(--bg)",
+                  border: "1px solid var(--border)",
+                  display: "block",
+                  marginBottom: 8,
                 }}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={template.previewImage}
-                  alt={`${template.name}のプレビュー`}
-                  style={{
-                    width: "100%",
-                    aspectRatio: "4 / 3",
-                    objectFit: "cover",
-                    borderRadius: 6,
-                    background: "var(--bg)",
-                    border: "1px solid var(--border)",
-                    display: "block",
-                    marginBottom: 8,
-                  }}
-                />
-                <strong style={{ display: "block" }}>
-                  {template.name}
-                  {isSelected && (
-                    <span style={{ color: "var(--primary)", marginLeft: 8 }}>✓</span>
-                  )}
-                </strong>
-                <span className="muted">{template.description}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+              />
+              <strong style={{ display: "block" }}>
+                {template.name}
+                {isSelected && (
+                  <span style={{ color: "var(--primary)", marginLeft: 8 }}>✓</span>
+                )}
+              </strong>
+              <span className="muted">{template.description}</span>
+            </button>
+          );
+        })}
+      </div>
 
       <label style={{ display: "block", marginBottom: 16 }}>
         <span style={{ display: "block", fontWeight: 600, marginBottom: 6 }}>

@@ -1,17 +1,20 @@
 "use client";
 
 // 「届いた変更」タブ（F-05）— お試しページで確認して、反映するか取り下げる。
+// v0.2: githubClient を直接呼ぶ。サマリー・プレビューURLは listProposals が解決済み（契約参照）。
+// NFR-1b: サマリー・diff 等の外部由来テキストは通常のReactテキストレンダリングのみ。
 
 import { useState } from "react";
 import ConfirmDialog from "./ConfirmDialog";
 import ErrorNotice from "./ErrorNotice";
-import { apiFetch, ApiCallError } from "./api";
+import { toAppError } from "./errors";
 import { formatDateTime } from "./format";
+import * as githubClient from "@/lib/github-client";
 import { TERMS } from "@/lib/terms";
-import type { ChangeProposal } from "@/lib/types";
+import type { AppError, ChangeProposal } from "@/lib/types";
 
 interface Props {
-  siteId: string;
+  repoName: string;
   proposals: ChangeProposal[] | null;
   onChanged: () => void;
   onGoToFix: () => void;
@@ -21,7 +24,7 @@ interface Props {
 type PendingAction = { type: "merge" | "close"; proposal: ChangeProposal };
 
 export default function ProposalsTab({
-  siteId,
+  repoName,
   proposals,
   onChanged,
   onGoToFix,
@@ -29,7 +32,7 @@ export default function ProposalsTab({
 }: Props) {
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<ApiCallError | null>(null);
+  const [error, setError] = useState<AppError | null>(null);
   const [closedNotice, setClosedNotice] = useState(false);
   const [diffs, setDiffs] = useState<Record<number, string | "loading">>({});
 
@@ -37,10 +40,11 @@ export default function ProposalsTab({
     setBusy(true);
     setError(null);
     try {
-      await apiFetch(
-        `/api/sites/${siteId}/proposals/${action.proposal.number}/${action.type}`,
-        { method: "POST" }
-      );
+      if (action.type === "merge") {
+        await githubClient.mergeProposal(repoName, action.proposal.number);
+      } else {
+        await githubClient.closeProposal(repoName, action.proposal.number);
+      }
       setPending(null);
       onChanged();
       if (action.type === "merge") {
@@ -49,7 +53,7 @@ export default function ProposalsTab({
         setClosedNotice(true);
       }
     } catch (e) {
-      setError(e as ApiCallError);
+      setError(toAppError(e));
       setPending(null);
     } finally {
       setBusy(false);
@@ -68,12 +72,13 @@ export default function ProposalsTab({
     }
     setDiffs((d) => ({ ...d, [proposal.number]: "loading" }));
     try {
-      const { diff } = await apiFetch<{ diff: string }>(
-        `/api/sites/${siteId}/proposals/${proposal.number}/diff`
+      const diff = await githubClient.getProposalDiff(
+        repoName,
+        proposal.number
       );
       setDiffs((d) => ({ ...d, [proposal.number]: diff }));
     } catch (e) {
-      setError(e as ApiCallError);
+      setError(toAppError(e));
       setDiffs((d) => {
         const next = { ...d };
         delete next[proposal.number];

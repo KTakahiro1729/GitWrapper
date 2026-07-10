@@ -2,32 +2,29 @@
 
 // ランディング / ログイン（要件 §10-1）
 // 訴求: 追加のAI課金ゼロ・ホスティング無料・資産は自分のGitHubに残る
+// v0.2: ログイン状態は localStorage のトークン有無で判定（サーバーAPIなし）。
+// ログインは lib/auth.loginUrl() への遷移（GitHub認可 → /callback で受け取る）。
 
 import { useEffect, useState } from "react";
-import type { User } from "@/lib/types";
+import { loginUrl } from "@/lib/auth";
+import { getTokens, getWizardStep } from "@/lib/storage";
 import { TERMS } from "@/lib/terms";
 
 export default function LandingPage() {
-  const [user, setUser] = useState<User | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [loggedIn, setLoggedIn] = useState(false);
+  const [setupDone, setSetupDone] = useState(false);
 
+  // 静的エクスポートのためサーバー描画時は判定できない。マウント後に判定する
   useEffect(() => {
-    let cancelled = false;
-    fetch("/api/me")
-      .then((res) => (res.ok ? res.json() : { user: null }))
-      .then((data: { user: User | null }) => {
-        if (!cancelled) setUser(data.user);
-      })
-      .catch(() => {
-        /* 未ログイン扱いのままにする */
-      })
-      .finally(() => {
-        if (!cancelled) setLoaded(true);
-      });
-    return () => {
-      cancelled = true;
-    };
+    setLoggedIn(getTokens() !== null);
+    setSetupDone(getWizardStep() === "done");
+    setLoaded(true);
   }, []);
+
+  function handleLogin() {
+    window.location.href = loginUrl();
+  }
 
   return (
     <main className="container">
@@ -41,9 +38,9 @@ export default function LandingPage() {
           あなたのWebサイトが作れて、無料で公開できます。
         </p>
 
-        {loaded && user ? (
+        {loaded && loggedIn ? (
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
-            {user.wizardStep === "done" ? (
+            {setupDone ? (
               <a className="btn btn-primary" href="/dashboard" style={{ fontSize: 17, padding: "14px 32px" }}>
                 ダッシュボードを開く
               </a>
@@ -56,12 +53,20 @@ export default function LandingPage() {
           </div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
-            <a className="btn btn-primary" href="/api/auth/login" style={{ fontSize: 17, padding: "14px 32px" }}>
+            <button
+              className="btn btn-primary"
+              onClick={handleLogin}
+              style={{ fontSize: 17, padding: "14px 32px" }}
+            >
               はじめる（無料）
-            </a>
+            </button>
             <a href="/wizard" className="muted">
               はじめての方はこちら — 準備からていねいにご案内します
             </a>
+            <p className="muted" style={{ maxWidth: 480, margin: 0 }}>
+              ログイン情報はお使いのブラウザの中にだけ保存されます。
+              ブラウザを変えたときや消えてしまったときも、もう一度ログインするだけで元どおり使えます。
+            </p>
           </div>
         )}
       </section>
@@ -130,11 +135,15 @@ export default function LandingPage() {
       </section>
 
       {/* 締めのCTA */}
-      {loaded && !user && (
+      {loaded && !loggedIn && (
         <section style={{ textAlign: "center", paddingBottom: 48 }}>
-          <a className="btn btn-primary" href="/api/auth/login" style={{ fontSize: 17, padding: "14px 32px" }}>
+          <button
+            className="btn btn-primary"
+            onClick={handleLogin}
+            style={{ fontSize: 17, padding: "14px 32px" }}
+          >
             はじめる（無料）
-          </a>
+          </button>
         </section>
       )}
 

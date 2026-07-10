@@ -2,40 +2,32 @@
 
 // ステップ3: Cloudflare連携（F-02-2）
 // 公式「Cloudflare Workers and Pages」GitHub Appのインストール画面へ誘導し、
-// 完了は「完了した」ボタンで自己申告 → POST /api/wizard/cloudflare-linked
+// 完了は「完了した」ボタンで自己申告 → v0.2では localStorage（lib/storage）に保存する。
 
-import { useState } from "react";
-import type { User } from "@/lib/types";
-import { postJson } from "./api";
+import { useEffect, useState } from "react";
+import { getCloudflareLinked, setCloudflareLinked } from "@/lib/storage";
 
 const CLOUDFLARE_APP_URL =
   "https://github.com/apps/cloudflare-workers-and-pages";
 
 export default function StepCloudflare({
-  user,
   onNext,
   onBack,
 }: {
-  user: User | null;
   onNext: () => void;
   onBack: () => void;
 }) {
   const [opened, setOpened] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const alreadyLinked = user?.cloudflareLinked === true;
+  const [alreadyLinked, setAlreadyLinked] = useState(false);
 
-  async function handleDone() {
-    setSubmitting(true);
-    setError(null);
-    try {
-      await postJson("/api/wizard/cloudflare-linked", { linked: true });
-      onNext();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "うまくいきませんでした。もう一度お試しください。");
-    } finally {
-      setSubmitting(false);
-    }
+  // 静的エクスポートのため、localStorageの値はマウント後に反映する
+  useEffect(() => {
+    setAlreadyLinked(getCloudflareLinked());
+  }, []);
+
+  function handleDone() {
+    setCloudflareLinked(true); // 自己申告を保存（F-02-2）
+    onNext();
   }
 
   return (
@@ -89,23 +81,16 @@ export default function StepCloudflare({
             </a>
           </p>
 
-          {error && (
-            <div className="error-box" style={{ marginTop: 16 }}>
-              {error}
-            </div>
-          )}
-
           <div style={{ display: "flex", justifyContent: "space-between", marginTop: 24 }}>
-            <button className="btn btn-secondary" onClick={onBack} disabled={submitting}>
+            <button className="btn btn-secondary" onClick={onBack}>
               戻る
             </button>
             <button
               className="btn btn-primary"
               onClick={handleDone}
-              disabled={submitting}
               title={opened ? undefined : "先に設定ページでの操作を済ませてください"}
             >
-              {submitting ? "確認しています…" : "設定が完了した — 次へ進む"}
+              設定が完了した — 次へ進む
             </button>
           </div>
         </>
