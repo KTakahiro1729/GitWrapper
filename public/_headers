@@ -1,0 +1,12 @@
+# じぶんサイト アプリ本体（Cloudflare Pages 配信）用のセキュリティヘッダ
+# docs/client-contract.md「セキュリティ（NFR-1b）」の CSP を全パスに適用する。
+#
+# connect-src の補足:
+#   開発・検証を容易にするため https://*.workers.dev を許可している。
+#   本番では *.workers.dev を外し、実際の Worker URL（NEXT_PUBLIC_WORKER_URL、
+#   例 https://jibun-site-auth.example.workers.dev や独自ドメイン）1つに絞ること。
+
+/*
+  Content-Security-Policy: default-src 'self'; connect-src 'self' https://api.github.com https://*.workers.dev; img-src 'self' https://avatars.githubusercontent.com data:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer

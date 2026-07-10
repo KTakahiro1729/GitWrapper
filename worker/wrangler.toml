@@ -1,0 +1,19 @@
+# じぶんサイト OAuth Worker
+name = "jibun-site-auth"
+main = "index.ts"
+compatibility_date = "2026-07-01"
+
+# --- 環境変数（公開値のみ。secret は `wrangler secret put` で登録する） ---
+[vars]
+# GitHub App の Client ID（公開情報）
+# GITHUB_CLIENT_ID = "Iv1.xxxxxxxxxxxxxxxx"
+
+# CORS を許可するアプリ本体のオリジン（Cloudflare Pages のURL）
+# ALLOWED_ORIGIN = "https://jibun-site.pages.dev"
+
+# サマリー生成に使うモデル（任意。未設定時は claude-haiku-4-5-20251001）
+# SUMMARY_MODEL = "claude-haiku-4-5-20251001"
+
+# --- secrets（[vars] に書かないこと。以下のコマンドで登録する） ---
+#   wrangler secret put GITHUB_CLIENT_SECRET
+#   wrangler secret put ANTHROPIC_API_KEY   # 任意。未設定なら /summary は 501 を返す
