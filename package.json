@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --experimental-strip-types tests/"
+    "test": "node --test --experimental-strip-types 'tests/**/*.test.ts'"
   },
   "dependencies": {
     "@octokit/auth-app": "^7.1.5",

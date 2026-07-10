@@ -10,6 +10,7 @@ UI（クライアントコンポーネント）とサーバー（`app/api/`）�
 - `GET  /api/auth/callback?code=...` — OAuthコールバック。ユーザー作成/ログイン後 `/wizard` か `/dashboard` へ
 - `POST /api/auth/logout` — セッション破棄
 - `GET  /api/me` — `{ user: User | null }`
+- `PATCH /api/me` — body: `{ emailNotifications: boolean }`。設定の更新（F-07）。返り値 `{ user: User }`
 
 ## ウィザード（F-02）
 
